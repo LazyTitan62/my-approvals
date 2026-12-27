@@ -5,10 +5,12 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.path.dirname(os.path.abspath(__file__))]
 import approvals as app
@@ -44,6 +46,7 @@ class Constants(unittest.TestCase):
 class Scan(unittest.TestCase):
     def scan(self, kind):
         server = fake.install(kind)
+        self.addCleanup(shutil.rmtree, app.CACHE, True)
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return app.check(1, fake.WALLET, "t")
@@ -83,22 +86,93 @@ class Scan(unittest.TestCase):
         self.assertIn("Nothing open:  none", out.getvalue())
         self.assertIn("BNB Chain (10 hours old)", out.getvalue())
 
-    def test_failed_name_lookup_is_reported_and_retried(self):
+    def test_lists_are_downloaded_once(self):
+        r = self.scan("rpc")
+        self.assertGreater(len(r["rows"]), 1)
+        app.check(1, fake.WALLET, "t")
+        self.assertEqual(sorted(fake.STATE["asked"]), ["/exploits", "/names"])
+        for public in (app.NAMES, app.EXPLOITS):  # a new start uses the copy on disk
+            public.table, public.retry_at = None, 0
+        fake.STATE["lists"] = 503
+        self.assertEqual(app.who_is(1, addr(0x97)), ("Bad Market", ["exploit"], True))
+        self.assertEqual(app.exploit_for(1, addr(0x99)), "Test Hack, 2024-01-01")
+        self.assertEqual(len(fake.STATE["asked"]), 2)
+
+    def test_failed_list_is_reported_and_retried(self):
         self.scan("rpc")
-        app.NAMES.clear()
-        fake.STATE["names"] = 403
-        self.assertFalse(app.who_is(1, addr(0x99))[2])
-        fake.STATE["names"] = 404
-        self.assertTrue(app.who_is(1, addr(0x99))[2])
+        shutil.rmtree(app.CACHE)
+        app.NAMES.table, app.NAMES.retry_at, fake.STATE["lists"] = None, 0, 503
+        r = app.check(1, fake.WALLET, "t")
+        self.assertEqual(len(r["rows"]), 5)  # the approvals still show
+        self.assertFalse(any(x["looked_up"] for x in r["rows"]))
+        self.assertEqual(fake.STATE["asked"].count("/names"), 1 + 3)  # tried 3 times, not 3 times per row
+        fake.STATE["lists"], app.NAMES.retry_at = 200, 0
+        self.assertTrue(app.who_is(1, addr(0x97))[2])
+
+    def test_old_copy_is_not_used_forever(self):
+        self.scan("rpc")
+        path = os.path.join(app.CACHE, "exploits.json")
+        for age, works in ((2 * 86400, True), (8 * 86400, False)):
+            os.utime(path, (time.time() - age,) * 2)
+            app.EXPLOITS.table, app.EXPLOITS.retry_at, fake.STATE["lists"] = None, 0, 503
+            self.assertEqual(app.EXPLOITS.load() is not None, works)
 
     def test_delegation(self):
         self.scan("rpc")
         self.assertEqual(app.check(56, fake.WALLET, "t")["delegate"], "0x" + "ab" * 20)
 
 
+class Token(unittest.TestCase):
+    GOOD, REJECTED = "good-0123456789-0123456789", "rejected-0123456789-0123456789"
+
+    def ask(self, saved="", pasted=(), new=False, env=None):
+        """(token or exit text, what is saved afterwards, tokens sent to HyperSync, times asked)"""
+        server = fake.install()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(shutil.rmtree, app.CACHE, True)
+        box, pasted, asked = {"token": saved}, list(pasted), []
+        with mock.patch.object(app, "read_keychain", lambda: box["token"]), \
+                mock.patch.object(app, "save_keychain", lambda t: box.update(token=t) or True), \
+                mock.patch.object(app.getpass, "getpass", lambda text: asked.append(1) or pasted.pop(0)), \
+                mock.patch.dict(os.environ, {"ENVIO_API_TOKEN": env or ""}), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            try:
+                got = app.get_token(1, new)
+            except SystemExit as e:
+                got = str(e)
+        for secret in (self.GOOD, self.REJECTED):
+            self.assertNotIn(secret, out.getvalue())
+        return got, box["token"], fake.STATE["tokens"], len(asked)
+
+    def test_first_run_saves_and_later_runs_do_not_ask(self):
+        self.assertEqual(self.ask(pasted=[self.GOOD]), (self.GOOD, self.GOOD, [self.GOOD], 1))
+        self.assertEqual(self.ask(saved=self.GOOD), (self.GOOD, self.GOOD, [self.GOOD], 0))
+
+    def test_something_else_is_never_sent(self):
+        self.assertEqual(self.ask(saved="password1", pasted=["hunter2!!", self.GOOD]), (self.GOOD, self.GOOD, [self.GOOD], 2))
+
+    def test_rejected_token_is_asked_again(self):
+        got, saved, _, asked = self.ask(saved=self.REJECTED, pasted=[self.REJECTED, self.GOOD])
+        self.assertEqual((got, saved, asked), (self.GOOD, self.GOOD, 2))
+
+    def test_new_key_replaces_the_saved_one(self):
+        other = self.GOOD + "-2"
+        self.assertEqual(self.ask(saved=self.GOOD, pasted=[other], new=True), (other, other, [other], 1))
+
+    def test_environment_is_used_but_not_saved(self):
+        self.assertEqual(self.ask(env=self.GOOD), (self.GOOD, "", [self.GOOD], 0))
+        self.assertIn("rejected", self.ask(env=self.REJECTED)[0])
+
+    def test_unchecked_token_is_not_saved(self):
+        with mock.patch.object(app, "token_works", lambda token, chain_id: None):
+            self.assertEqual(self.ask(pasted=[self.GOOD])[:2], (self.GOOD, ""))
+
+
 class Server(unittest.TestCase):
     def test_only_the_page_can_ask(self):
         chain = fake.install()
+        self.addCleanup(shutil.rmtree, app.CACHE, True)
         app.webbrowser.open = lambda url: None
         port = 18787
         threading.Thread(target=app.serve, args=([1], "SECRETTOKEN", port, fake.WALLET), daemon=True).start()

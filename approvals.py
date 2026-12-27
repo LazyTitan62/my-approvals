@@ -6,7 +6,8 @@
   python3 approvals.py --text 0xabc... 0xdef...   print the list in the terminal
 
 Needs Python 3.8+, nothing to install, and a free HyperSync token from
-https://envio.dev/app/api-tokens (set ENVIO_API_TOKEN, or paste it when asked).
+https://envio.dev/app/api-tokens. It asks for the token once and, on a Mac,
+keeps it in the Keychain. Use --new-key to replace it.
 
 How it works
   1. HyperSync returns every approval event a wallet ever had on a chain.
@@ -31,6 +32,7 @@ import os
 import re
 import secrets
 import ssl
+import subprocess
 import sys
 import tarfile
 import threading
@@ -83,9 +85,6 @@ EXPLORERS = {
     1868: "https://soneium.blockscout.com", 9745: "https://plasmascan.to", 2741: "https://abscan.org",
     204: "https://opbnbscan.com", 250: "https://ftmscan.com",
 }
-
-WHOIS = "https://raw.githubusercontent.com/RevokeCash/whois/main/data/manual/spenders/{}/{}.json"
-EXPLOITS = "https://codeload.github.com/RevokeCash/approval-exploit-list/tar.gz/refs/heads/main"
 
 # Event signatures
 T_APPROVAL = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925"
@@ -476,59 +475,99 @@ def checksum(address):
     return "0x" + "".join(c.upper() if int(digest[i], 16) > 7 else c for i, c in enumerate(low))
 
 
-NAMES = {}
-NAMES_LOCK = threading.Lock()
+CACHE = os.path.expanduser("~/Library/Caches/my-approvals" if sys.platform == "darwin" else "~/.cache/my-approvals")
+FRESH, USABLE = 86400, 7 * 86400  # seconds a saved list is used as it is, or when the download fails
+
+
+class PublicList:
+    """A public list from GitHub, downloaded whole, with the entries kept on disk.
+
+    Asking GitHub for one small file per spender fails when many are asked at once.
+    """
+    def __init__(self, name, url, read):
+        self.name, self.url, self.read = name, url, read
+        self.lock, self.table, self.retry_at = threading.Lock(), None, 0
+
+    def load(self):
+        """The list, or None when it could not be read. Tried again after a short pause."""
+        with self.lock:
+            if self.table is None and time.time() >= self.retry_at:
+                self.table = self._saved(FRESH) or self._download() or self._saved(USABLE)
+                self.retry_at = time.time() + 10
+            return self.table
+
+    def _saved(self, max_age):
+        path = os.path.join(CACHE, self.name)
+        try:
+            if time.time() - os.path.getmtime(path) > max_age:
+                return None
+            with open(path, encoding="utf-8") as f:
+                return {(chain_id, address): value for chain_id, address, value in json.load(f)} or None
+        except (OSError, ValueError, TypeError):
+            return None  # no copy, or a broken one
+
+    def _download(self):
+        try:
+            table = self.read(fetch(self.url, tries=3))
+        except Exception as e:
+            print("Could not download %s (%s: %s)" % (self.name, type(e).__name__, e), file=sys.stderr)
+            return None
+        try:
+            os.makedirs(CACHE, exist_ok=True)
+            path = os.path.join(CACHE, self.name)
+            with open(path + ".new", "w", encoding="utf-8") as f:
+                json.dump([[c, a, value] for (c, a), value in table.items()], f)
+            os.replace(path + ".new", path)
+        except OSError:
+            pass  # only means it is downloaded again next time
+        return table
+
+
+def json_files(raw, folder):
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+        for member in tar:
+            if member.isfile() and folder in member.name and member.name.endswith(".json"):
+                yield member.name.split("/"), json.loads(tar.extractfile(member).read())
+
+
+def read_names(raw):
+    table = {}
+    for path, data in json_files(raw, "/data/manual/spenders/"):
+        if not re.fullmatch(r"\d+/0x[0-9a-fA-F]{40}\.json", "/".join(path[-2:])):
+            continue  # a few files name no chain or address, so nothing can match them
+        risks = [str(r.get("type") if isinstance(r, dict) else r).replace("_", " ")[:40]
+                 for r in data.get("riskFactors") or []]
+        table[(int(path[-2]), path[-1][:-5].lower())] = (str(data.get("label") or data.get("name") or "")[:60], risks)
+    if not table:
+        raise ValueError("the list was empty")
+    return table
+
+
+def read_exploits(raw):
+    table = {}
+    for _, data in json_files(raw, "/exploits/"):
+        for x in data.get("addresses") or []:
+            table[(int(x["chainId"]), x["address"].lower())] = "%s, %s" % (
+                data.get("name", "Exploit"), data.get("date", "no date"))
+    if not table:
+        raise ValueError("the list was empty")
+    return table
+
+
+NAMES = PublicList("names.json", "https://codeload.github.com/RevokeCash/whois/tar.gz/refs/heads/main", read_names)
+EXPLOITS = PublicList(
+    "exploits.json", "https://codeload.github.com/RevokeCash/approval-exploit-list/tar.gz/refs/heads/main", read_exploits)
 
 
 def who_is(chain_id, spender):
     """(name, list of risk words, lookup worked) from the public Revoke.cash name list."""
-    key = (chain_id, spender)
-    with NAMES_LOCK:
-        if key in NAMES:
-            return NAMES[key]
-    name, risks = KNOWN.get(spender, ""), []
-    try:
-        data = json.loads(fetch(WHOIS.format(chain_id, checksum(spender)), tries=2, timeout=15))
-        name = str(data.get("label") or data.get("name") or name)[:60]
-        for risk in data.get("riskFactors") or []:
-            risks.append(str(risk.get("type") if isinstance(risk, dict) else risk).replace("_", " ")[:40])
-    except (Failed, ValueError, AttributeError) as e:
-        if str(e) != "HTTP 404":  # 404 means it is not in the list
-            return name, risks, False
-    with NAMES_LOCK:
-        NAMES[key] = (name, risks, True)
-    return name, risks, True
-
-
-class Exploits:
-    lock = threading.Lock()
-    table = None
-    error = ""
-
-
-def load_exploits():
-    with Exploits.lock:
-        if Exploits.table is not None:
-            return Exploits.table
-        table = {}
-        try:
-            with tarfile.open(fileobj=io.BytesIO(fetch(EXPLOITS, tries=3)), mode="r:gz") as tar:
-                for member in tar:
-                    if member.isfile() and "/exploits/" in member.name and member.name.endswith(".json"):
-                        data = json.loads(tar.extractfile(member).read())
-                        for x in data.get("addresses") or []:
-                            table[(int(x["chainId"]), x["address"].lower())] = "%s, %s" % (
-                                data.get("name", "Exploit"), data.get("date", "no date"))
-            if not table:
-                raise ValueError("the list was empty")
-            Exploits.table, Exploits.error = table, ""
-        except Exception as e:
-            Exploits.error = str(e) or type(e).__name__
-        return Exploits.table
+    table = NAMES.load()
+    name, risks = (table or {}).get((chain_id, spender), ("", []))
+    return name or KNOWN.get(spender, ""), risks, table is not None
 
 
 def exploit_for(chain_id, spender):
-    return (load_exploits() or {}).get((chain_id, spender), "")
+    return (EXPLOITS.load() or {}).get((chain_id, spender), "")
 
 
 def check(chain_id, wallet, token):
@@ -597,7 +636,7 @@ def report(wallet, results):
         print("Some spender names and risk flags could not be loaded.")
     if no_delegate_check:
         print("Delegation not checked: " + ", ".join(no_delegate_check))
-    if Exploits.table is None and any(r["rows"] for r in results):
+    if EXPLOITS.table is None and any(r["rows"] for r in results):
         print("Exploit list could not be loaded, so spenders were not checked against it.")
     print("\n! = you still hold this token, so look at these first")
 
@@ -653,7 +692,7 @@ def serve(ids, token, port, wallet=""):
                 return self.reply(400, b"{}", "application/json")
             result = check(chain_id, wallet, token)
             result["stale"] = result["behind"] is None or result["behind"] > STALE_HOURS
-            result["exploits_ok"] = Exploits.table is not None
+            result["exploits_ok"] = EXPLOITS.table is not None
             self.reply(200, json.dumps(result).encode(), "application/json")
 
     class Server(http.server.ThreadingHTTPServer):
@@ -666,7 +705,8 @@ def serve(ids, token, port, wallet=""):
         sys.exit("Port %d is in use. Try: python3 approvals.py --port %d" % (port, port + 1))
     url = "http://localhost:%d" % port
     print("Page: %s\nKeep this window open while you use it. Press Ctrl+C to stop." % url)
-    threading.Thread(target=load_exploits, daemon=True).start()
+    for public in (NAMES, EXPLOITS):
+        threading.Thread(target=public.load, daemon=True).start()
     webbrowser.open(url)
     try:
         server.serve_forever()
@@ -674,12 +714,97 @@ def serve(ids, token, port, wallet=""):
         print("\nStopped.")
 
 
+# ---------- HyperSync token ----------
+
+TOKEN_PAGE = "https://envio.dev/app/api-tokens"
+KEYCHAIN = "ENVIO_API_TOKEN"  # name of the Keychain item
+
+
+def looks_like_token(text):
+    """Stops a password or a stray clipboard from being sent or saved as the token."""
+    return bool(re.fullmatch(r"[A-Za-z0-9._-]{20,}", text))
+
+
+def read_keychain():
+    if sys.platform != "darwin":
+        return ""
+    try:
+        done = subprocess.run(["/usr/bin/security", "find-generic-password", "-a", getpass.getuser(), "-s", KEYCHAIN, "-w"],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+        return done.stdout.decode("utf-8", "ignore").strip() if done.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def save_keychain(token):
+    """True when the token can be read back. It goes in through stdin, so it never shows in the process list."""
+    if sys.platform != "darwin" or not looks_like_token(token):
+        return False
+    order = 'add-generic-password -U -a "%s" -s "%s" -w "%s"\n' % (getpass.getuser(), KEYCHAIN, token)
+    try:
+        subprocess.run(["/usr/bin/security", "-i"], input=order.encode(), stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return read_keychain() == token
+
+
+def token_works(token, chain_id):
+    """True, False, or None when HyperSync could not be asked. No wallet is sent."""
+    try:
+        post(HYPERSYNC.format(chain_id=chain_id), {"from_block": 0, "to_block": 1, "logs": [{}],
+                                                   "field_selection": {"log": ["address"]}},
+             {"Authorization": "Bearer " + token}, tries=2, timeout=20)
+        return True
+    except Failed as e:
+        return False if "rejected the token" in str(e) else None
+
+
+def get_token(chain_id, new=False):
+    token = os.environ.get("ENVIO_API_TOKEN", "").strip()
+    if token and not new:
+        if token_works(token, chain_id) is False:
+            sys.exit("HyperSync rejected the token in ENVIO_API_TOKEN. Check it at " + TOKEN_PAGE)
+        return token
+    token = "" if new else read_keychain()
+    if looks_like_token(token):
+        if token_works(token, chain_id) is not False:
+            return token
+        print("HyperSync no longer accepts the saved token.")
+    print("Get a free token at %s" % TOKEN_PAGE)
+    for _ in range(3):
+        try:
+            token = getpass.getpass("Paste the HyperSync token (it stays hidden), then press Return: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if not token:
+            break
+        if not looks_like_token(token):
+            print("That is %d characters and does not look like a token, so it was not sent. Try again." % len(token))
+            continue
+        works = token_works(token, chain_id)
+        if works is False:
+            print("HyperSync rejected that token. Try again.")
+            continue
+        if works is None:
+            print("HyperSync could not be reached to check the token, so it was not saved.")
+        elif save_keychain(token):
+            print("Saved in your Mac's Keychain. You will not be asked again. Use --new-key to replace it.")
+        else:
+            print("The token works but was not saved, so you will be asked again next time.")
+        return token
+    sys.exit("No token, so nothing was checked.")
+
+
+# ---------- start ----------
+
 def main():
     parser = argparse.ArgumentParser(description="Find the open token approvals of a wallet.")
     parser.add_argument("wallets", nargs="*", help="wallet address to scan")
     parser.add_argument("--chains", help="chain ids, comma separated (default: all)")
     parser.add_argument("--text", action="store_true", help="print in the terminal, no page")
     parser.add_argument("--port", type=int, default=8787)
+    parser.add_argument("--new-key", action="store_true", help="replace the saved HyperSync token")
     options = parser.parse_args()
 
     for wallet in options.wallets:
@@ -697,20 +822,7 @@ def main():
         if chain_id not in CHAINS:
             parser.error("chain %d is not in the list" % chain_id)
 
-    token = os.environ.get("ENVIO_API_TOKEN", "").strip()
-    if not token:
-        print("Free token: https://envio.dev/app/api-tokens")
-        token = getpass.getpass("HyperSync token (hidden while you paste): ").strip()
-    if not token:
-        sys.exit("No token, so nothing was checked.")
-    try:  # one tiny question first, so a wrong token is caught before any wallet is sent
-        post(HYPERSYNC.format(chain_id=ids[0]), {"from_block": 0, "to_block": 1, "logs": [{}],
-                                                 "field_selection": {"log": ["address"]}},
-             {"Authorization": "Bearer " + token}, tries=1, timeout=20)
-    except Failed as e:
-        if "rejected the token" in str(e):
-            sys.exit("%s. Check it at https://envio.dev/app/api-tokens" % e)
-
+    token = get_token(ids[0], options.new_key)
     if not options.text:
         serve(ids, token, options.port, checksum(options.wallets[0]) if options.wallets else "")
         return

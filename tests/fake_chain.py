@@ -1,6 +1,9 @@
 """A tiny fake of HyperSync, public RPCs and the name list, for tests."""
 import http.server
+import io
 import json
+import tarfile
+import tempfile
 import threading
 import time
 
@@ -9,7 +12,7 @@ import approvals as app
 WALLET = "0x1111111111111111111111111111111111111111"
 OTHER = "0x2222222222222222222222222222222222222222"
 P2 = "0x000000000022d473030f116ddee9f6b43ac78ba3"
-STATE = {"revoked": set(), "lag": 60, "names": 404}
+STATE = {"revoked": set(), "lag": 60, "lists": 200, "asked": [], "tokens": []}
 NOW = int(time.time()) + 3600  # the fake chain's newest block, kept ahead of the real clock
 
 
@@ -36,6 +39,27 @@ PAGES = [
      log(P2, PA, 1, 0x95, data=9, block=10), log(addr(66), A, 0x99, data=1, block=11),
      log(addr(67), A, 0x99, data=1, block=12)],
 ]
+
+
+def archive(files):
+    """A .tar.gz like the ones GitHub serves."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+        for name, data in files.items():
+            raw = json.dumps(data).encode()
+            member = tarfile.TarInfo("repo-main/" + name)
+            member.size = len(raw)
+            tar.addfile(member, io.BytesIO(raw))
+    return out.getvalue()
+
+
+LISTS = {
+    "/names": archive({"data/manual/spenders/1/%s.json" % app.checksum(addr(0x97)):
+                       {"name": "Bad", "label": "Bad Market", "riskFactors": [{"type": "exploit"}]},
+                       "data/manual/spenders/scamsniffer/50828234.json": {"name": "No address", "riskFactors": []}}),
+    "/exploits": archive({"exploits/test.json": {"name": "Test Hack", "date": "2024-01-01",
+                                                 "addresses": [{"chainId": 1, "address": addr(0x99)}]}}),
+}
 
 
 def view(to, data):
@@ -71,21 +95,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
     def send(self, code, data):
-        body = json.dumps(data).encode()
+        body = data if isinstance(data, bytes) else json.dumps(data).encode()
         self.send_response(code)
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path.lower().endswith(addr(0x97)[2:] + ".json"):
-            return self.send(200, {"name": "Bad", "label": "Bad Market", "riskFactors": [{"type": "exploit"}]})
-        self.send(STATE["names"], {})
+        STATE["asked"].append(self.path)
+        self.send(STATE["lists"], LISTS[self.path] if STATE["lists"] == 200 else {})
 
     def do_POST(self):
         ask = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         _, kind, chain_id = self.path.split("/")
         chain_id = int(chain_id)
-        if kind == "sync":
+        if kind == "hypersync":
+            token = self.headers["Authorization"].split()[1]
+            STATE["tokens"].append(token)
+            if token.startswith("rejected"):
+                return self.send(401, {})
+            if "topics" not in ask["logs"][0]:  # the token check, which must not name a wallet
+                return self.send(200, {"data": [], "archive_height": 100, "next_block": 1})
             if chain_id == 10:
                 return self.send(500, {})
             if chain_id != 1 or ask["logs"][0]["topics"][1][0] != app.pad(WALLET):
@@ -123,13 +152,13 @@ def install(kind="rpc"):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = "http://127.0.0.1:%d" % server.server_port
-    STATE.update(revoked=set(), lag=60, names=404)
-    app.NAMES.clear()
-    app.HYPERSYNC = base + "/sync/{chain_id}"
-    app.WHOIS = base + "/names/{}/{}.json"
+    STATE.update(revoked=set(), lag=60, lists=200, asked=[], tokens=[])
+    app.CACHE = tempfile.mkdtemp(prefix="my-approvals-test-")
+    for public, path in ((app.NAMES, "/names"), (app.EXPLOITS, "/exploits")):
+        public.url, public.table, public.retry_at = base + path, None, 0
+    app.HYPERSYNC = base + "/hypersync/{chain_id}"
     app.CHAINS = {i: (n, [base + "/rpc/999", base + "/%s/%d" % (kind, i)])
                   for i, n in ((1, "Ethereum"), (56, "BNB Chain"), (10, "Optimism"))}
-    app.Exploits.table = {(1, addr(0x99)): "Test Hack, 2024-01-01"}
     real = time.sleep
     app.time = type("T", (), {"sleep": staticmethod(lambda s: real(0)), "time": staticmethod(time.time),
                               "strftime": staticmethod(time.strftime), "gmtime": staticmethod(time.gmtime)})

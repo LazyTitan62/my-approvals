@@ -35,7 +35,7 @@ section p{margin:0;padding:10px 12px}section p+p{border-top:1px solid var(--line
 <script nonce="__KEY__">
 "use strict";
 const S=__SETUP__, $=q=>document.querySelector(q), chain=Object.fromEntries(S.chains.map(c=>[c.id,c]));
-const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.filter(x=>x!=null&&x!==""&&x!==false));return e};
+const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.filter(Boolean));return e};
 const short=a=>a.slice(0,6)+"…"+a.slice(-4), names=L=>L.map(d=>chain[d.chain_id].name).join(", "), many=(n,w)=>n+" "+w+(n===1?"":"s");
 const day=t=>t?new Date(t*1000).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"unknown date";
 let wallet="", res={}, busy=0, run=0;
