@@ -1,47 +1,53 @@
 # My approvals
 
-A token approval dashboard that runs on your own computer. It shows every open approval for all your wallets across 26 chains on one page, and lets you revoke them from your own browser wallet.
+A small page that runs on your own computer. Type a wallet address and it lists every open token approval for that wallet across 26 EVM chains, riskiest first. Each chain with something open gets a link to [Revoke.cash](https://revoke.cash), where you do the revoking.
+
+It only reads. There is no wallet code in it and nothing to sign.
 
 ## Start
 
-1. Get a free token at https://envio.dev/app/api-tokens
-2. Run it with your wallet addresses. The page remembers them, so you only pass them once.
+1. Get a free HyperSync token at https://envio.dev/app/api-tokens
+2. Run it:
 
 ```
-python3 approvals.py 0xYourWallet 0xYourOtherWallet
+python3 approvals.py
 ```
 
 3. Paste the token when asked. To skip this step next time, set `ENVIO_API_TOKEN`.
+4. The page opens at http://localhost:8787. Type an address and press Scan.
 
-It needs Python 3.8 or newer and nothing else. The dashboard opens at http://localhost:8787. Open it in the browser where your wallet extension is installed.
+It needs Python 3.8 or newer and nothing else.
 
 Other options:
 
 ```
-python3 approvals.py --text 0xYourWallet     print the list and save approvals.csv
-python3 approvals.py --chains 1,8453         only Ethereum and Base
+python3 approvals.py 0xYourWallet                    open the page and scan this address
+python3 approvals.py --text 0xWallet 0xOtherWallet   print the list in the terminal instead
+python3 approvals.py --chains 1,8453                 only Ethereum and Base
 ```
 
-## What it does
+## What it shows
 
-| Feature | Notes |
+| | |
 | --- | --- |
-| All chains on one page | Tokens, NFTs, whole collections and Permit2 |
-| History | Every approval and revoke, newest first |
-| Exploit check | Compares spenders with the public Revoke.cash exploit list |
-| Value at risk | The smaller of what you hold and what the spender can take |
-| Revoke many | One by one, or bundled into one signature if your wallet supports it. No added fee, you only pay gas |
-| Delegations | Shows if a wallet is delegated to a contract (EIP-7702). Removing one happens on Revoke.cash |
+| Open approvals | Tokens, single NFTs, whole collections and Permit2, on all chains at once |
+| What matters first | Known exploited or risky spenders, then tokens you still hold, then unlimited amounts |
+| Spender names | From the public Revoke.cash name list, checked against its exploit list |
+| Delegations | Shows if the wallet is delegated to a contract (EIP-7702) |
+| Revoke link | Opens that wallet and chain on Revoke.cash |
 
-It does not watch your wallets in the background, and it does not detect past transfers made through an approval.
+It does not revoke anything, show prices, keep a history, or watch wallets in the background.
+
+## How it works
+
+HyperSync returns every approval event the wallet ever had on a chain. A public RPC then says what each approval is worth right now, so anything already revoked or used up is dropped.
 
 ## Safety
 
-* It never asks for a private key or seed phrase. Every revoke is a transaction you check and sign in your own wallet.
-* A chain that could not be read is shown as not checked. It is never counted as clean.
-* A revoke that would fail, or that asks for unusually high gas, is skipped.
+* It never asks for a private key or seed phrase, and it never talks to a browser wallet.
+* A chain that failed, is out of date, or has approvals that could not be confirmed is shown that way. It is never counted as clean.
 * The page is only reachable from your own computer.
-* Your wallet addresses are sent to HyperSync and to public RPCs. Token addresses go to DefiLlama for prices, and spender addresses go to GitHub for names.
+* The wallet address you scan is sent to HyperSync and to public RPCs. Spender addresses go to GitHub to look up names.
 
 ## Tests
 

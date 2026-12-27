@@ -6,195 +6,90 @@
 --soft:light-dark(#5b665f,#9aa69e);--line:light-dark(#dde2de,#2c332e);--go:light-dark(#17603f,#7fd6a8);--goink:light-dark(#fff,#0d1f16);
 --bad:light-dark(#b3261e,#ff9a90);--badbg:light-dark(#fdecea,#3a1d1a);--warn:light-dark(#7a5200,#f0c36a);--warnbg:light-dark(#fff4dc,#332810)}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
-main,header{max-width:1240px;margin:0 auto;padding:0 20px}header{display:flex;gap:12px;align-items:center;padding-top:22px;flex-wrap:wrap}
-h1{font-size:21px;margin:0;flex:1}button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:7px 12px}
-button{cursor:pointer}button:hover:not(:disabled){border-color:var(--soft)}button:disabled{opacity:.45;cursor:default}
-button.go{background:var(--go);color:var(--goink);border-color:var(--go);font-weight:600}button.small{padding:4px 10px;font-size:14px}
-:focus-visible{outline:2px solid var(--go);outline-offset:2px}
-#wallets{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:3px 4px 3px 12px}
-.chip button{border:0;background:none;padding:4px 8px;color:var(--soft)}#chips{display:contents}#add input{width:300px;max-width:60vw}#add{display:flex;gap:6px}
-#sums{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
-#sums div{padding:14px 18px;border-left:1px solid var(--line)}#sums div:first-child{border:0}#sums b{display:block;font-size:25px;font-variant-numeric:tabular-nums}#sums span{color:var(--soft);font-size:14px}
+main{max-width:1100px;margin:0 auto;padding:22px 20px 40px}h1{font-size:21px;margin:0 0 14px}
+button,input,.btn{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:7px 12px}
+button,.btn{cursor:pointer;text-decoration:none;white-space:nowrap}button:hover:not(:disabled),.btn:hover{border-color:var(--soft)}button:disabled{opacity:.45;cursor:default}
+.go{background:var(--go);color:var(--goink);border-color:var(--go);font-weight:600}.small{padding:4px 10px;font-size:14px}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}[hidden]{display:none!important}
+form{display:flex;gap:8px}#addr{flex:1;min-width:0;font-family:ui-monospace,monospace}
+#status{margin:14px 0;font-weight:600;min-height:1.45em}
 .box{border-radius:10px;padding:10px 14px;margin:0 0 12px;background:var(--warnbg);color:var(--warn);display:flex;gap:12px;align-items:center;justify-content:space-between}.box.bad{background:var(--badbg);color:var(--bad)}
-[hidden]{display:none!important}nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}nav button{border:0;background:none;border-radius:0;padding:10px 14px;color:var(--soft)}nav button[aria-selected=true]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px var(--go)}
-#tools{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center}#find{flex:1;min-width:180px}#tools label{display:flex;gap:6px;align-items:center}
-.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}table{border-collapse:collapse;width:100%}th{font-size:13px;color:var(--soft);text-align:left;font-weight:600;white-space:nowrap}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:14px;overflow-x:auto}
+section header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--line)}
+h2{font-size:16px;margin:0}table{border-collapse:collapse;width:100%}th{font-size:13px;color:var(--soft);text-align:left;font-weight:600;white-space:nowrap}
 td,th{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:last-child td{border-bottom:0}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-td small{display:block;color:var(--soft);font-size:13px}td small a{color:inherit}.tag{color:var(--bad);font-size:13px;font-weight:600;display:block;max-width:300px}.empty{padding:44px 20px;text-align:center;color:var(--soft)}tr.dust{color:var(--soft)}
-#bar{position:sticky;bottom:12px;margin:14px 0;background:var(--card);border:1px solid var(--soft);border-radius:12px;padding:10px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px #0003}#bar span{flex:1}
-dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);width:min(600px,94vw);padding:22px}dialog::backdrop{background:#0008}dialog h2{margin:0 0 6px;font-size:19px}#list{max-height:44vh;overflow:auto;margin:14px 0;padding:0;list-style:none}#list li{padding:9px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:14px}#list small{color:var(--soft);display:block}#list em{font-style:normal;text-align:right;color:var(--soft);max-width:45%}#list em.ok{color:var(--go)}#list em.no{color:var(--bad)}
-.row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}footer{color:var(--soft);font-size:13px;padding:8px 0 40px}
-@media(max-width:720px){#sums{grid-template-columns:1fr 1fr}#sums div:nth-child(3){border-left:0}#sums div:nth-child(n+3){border-top:1px solid var(--line)}}
+td small{display:block;color:var(--soft);font-size:13px}small a{color:inherit}.tag{color:var(--bad);font-size:13px;font-weight:600;display:block;max-width:320px}tr.dust{color:var(--soft)}
+section p{margin:0;padding:10px 12px}section p+p{border-top:1px solid var(--line)}.q{color:var(--warn)}
+#clean,footer{color:var(--soft)}footer{font-size:13px;padding-top:8px}
 </style></head><body>
-<header><h1>My approvals</h1><select id="pick" aria-label="Browser wallet" hidden></select><button id="connect">Connect wallet</button><button id="scan">Scan again</button></header>
 <main>
-<div id="wallets"><div id="chips"></div></div>
-<div id="sums" aria-live="polite"><div><b id="s1">0</b><span>Open approvals</span></div><div><b id="s2">$0</b><span id="s2t">Value at risk</span></div><div><b id="s3">0</b><span>Known risky spenders</span></div><div><b id="s4">0</b><span>Chains read</span></div></div>
-<div id="fail" class="box bad" hidden><span></span><button class="small">Try these again</button></div>
+<h1>My approvals</h1>
+<form id="form"><input id="addr" placeholder="Wallet address, 0x…" aria-label="Wallet address" autocomplete="off" spellcheck="false"><button class="go" id="scan">Scan</button></form>
+<p id="status" aria-live="polite"></p>
+<div id="fail" class="box bad" hidden><span></span><button class="small" type="button">Try again</button></div>
 <div id="note" class="box" hidden><span></span></div>
-<nav role="tablist"><button role="tab" data-tab="open" aria-selected="true">Approvals</button><button role="tab" data-tab="history" aria-selected="false">History</button><button role="tab" data-tab="delegate" aria-selected="false">Delegations</button></nav>
-<div id="tools"><input id="find" placeholder="Search token or spender" aria-label="Search token or spender"><select id="fw" aria-label="Wallet"></select><select id="fc" aria-label="Chain"></select><select id="sort" aria-label="Sort"><option value="risk">Highest risk first</option><option value="new">Newest first</option><option value="old">Oldest first</option></select><label id="heldl"><input type="checkbox" id="held"> Only tokens I hold</label></div>
-<div class="wrap" id="table"></div>
-<div id="bar" hidden><span></span><button id="clear">Clear</button><button id="go" class="go">Revoke selected</button></div>
-<footer>Runs on this computer. Revokes are signed in your own wallet and cost network gas. Tokens that never logged an approval event cannot be found.</footer>
+<div id="out"></div>
+<p id="clean"></p>
+<footer>Runs on this computer and only reads. To revoke, open the chain on Revoke.cash. Tokens that never logged an approval event cannot be found.</footer>
 </main>
-<dialog id="dlg"><h2></h2><div id="msg"></div><ul id="list"></ul><div class="row" id="acts"></div></dialog>
 <script nonce="__KEY__">
 "use strict";
 const S=__SETUP__, $=q=>document.querySelector(q), chain=Object.fromEntries(S.chains.map(c=>[c.id,c]));
 const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.filter(x=>x!=null&&x!==""&&x!==false));return e};
-const short=a=>a.slice(0,6)+"…"+a.slice(-4), same=(a,b)=>a.toLowerCase()===b.toLowerCase();
-const usd=v=>v>0&&v<.01?"under $0.01":v.toLocaleString("en-US",{style:"currency",currency:"USD"});
+const short=a=>a.slice(0,6)+"…"+a.slice(-4), names=L=>L.map(d=>chain[d.chain_id].name).join(", "), many=(n,w)=>n+" "+w+(n===1?"":"s");
 const day=t=>t?new Date(t*1000).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"unknown date";
-let wallets=S.wallets, tab="open", res={}, busy=0, run=0, picked=new Set(), provider=null, me="", found=[], working=false;
-try{const w=JSON.parse(localStorage.getItem("wallets"));if(Array.isArray(w)&&w.length)wallets=[...new Map([...S.wallets,...w].filter(a=>/^0x[0-9a-fA-F]{40}$/.test(a)).map(a=>[a.toLowerCase(),a])).values()]}catch{}
-const save=()=>{try{localStorage.setItem("wallets",JSON.stringify(wallets))}catch{}};
+let wallet="", res={}, busy=0, run=0;
 
-// ---- scanning
-const rk=(w,c)=>w.toLowerCase()+"|"+c;
-async function one(w,c,r){let d;
+// ---- scanning: one request per chain, answered by the script on this computer
+async function one(c,r,w){let d;
   try{const a=await fetch("/scan",{method:"POST",headers:{"Content-Type":"application/json","X-Key":S.key},body:JSON.stringify({wallet:w,chain:c})});
     d=a.ok?await a.json():{error:a.status===403?"reload this page":"error "+a.status}}
   catch{d={error:"the script is not running"}}
-  if(r!==run||!wallets.includes(w))return;
-  if(d.error)d={wallet:w,chain_id:c,rows:[],history:[],unknown:0,delegate:"unknown",...d};
-  d.wallet=w;d.rows.forEach(x=>{x.wallet=w;x.chain=c;x.id=[w.toLowerCase(),c,x.kind,x.token,x.spender,x.token_id].join("|")});res[rk(w,c)]=d}
-async function scan(jobs){const r=run;busy+=jobs.length;draw();
-  await Promise.all(Array.from({length:5},async()=>{for(let j;(j=jobs.shift());){await one(j[0],j[1],r);if(r!==run)return;busy--;draw()}}))}
-const all=ws=>ws.flatMap(w=>S.chains.map(c=>[w,c.id]));
-function restart(){run++;busy=0;res={};picked.clear();scan(all(wallets))}
+  if(r===run)res[c]={rows:[],unknown:0,delegate:"unknown",...d,chain_id:c}}
+async function scan(ids){const r=run,w=wallet,jobs=[...ids];busy+=jobs.length;draw();
+  await Promise.all(Array.from({length:5},async()=>{while(jobs.length){await one(jobs.shift(),r,w);if(r!==run)return;busy--;draw()}}))}
 
-// ---- drawing
-const results=()=>Object.values(res), rows=()=>results().flatMap(d=>d.rows);
-function shown(list){const q=$("#find").value.trim().toLowerCase(),w=$("#fw").value,c=$("#fc").value;
-  return list.filter(x=>(!w||same(x.wallet,w))&&(!c||x.chain==c)&&(!q||[x.symbol,x.token,x.spender,x.name].some(v=>(v||"").toLowerCase().includes(q))))}
-const link=(c,a,t,k="address")=>el("a",{href:chain[c].explorer+"/"+k+"/"+a,target:"_blank",rel:"noopener noreferrer",title:a,textContent:t||short(a)});
-const bad=x=>!!(x.exploit||x.risks.length);
-function filters(sel,first,opts){const v=sel.value,k=JSON.stringify(opts);if(sel.dataset.k===k)return;sel.dataset.k=k;sel.replaceChildren(el("option",{value:"",textContent:first}),...opts.map(([a,b])=>el("option",{value:a,textContent:b})));sel.value=opts.some(o=>o[0]==v)?v:""}
-function head(...h){return el("thead",{},el("tr",{},...h.map(x=>x instanceof Node?el("th",{},x):el("th",{textContent:x,className:/^(Can spend|You hold|At risk)$/.test(x)?"n":""}))))}
+// ---- drawing, riskiest first
+const bad=x=>!!(x.exploit||x.risks.length), big=x=>x.amount==="Unlimited"||x.amount==="Whole collection";
+const score=x=>bad(x)*4+x.live*2+big(x), worst=d=>Math.max(-1,...d.rows.map(score));
+const link=(c,a)=>el("a",{href:chain[c].explorer+"/address/"+a,target:"_blank",rel:"noopener noreferrer",title:a,textContent:short(a)});
+const revoke=(c,text,path="")=>el("a",{className:"btn small",href:"https://revoke.cash/address/"+wallet+path+"?chainId="+c,target:"_blank",rel:"noopener noreferrer",textContent:text});
+const head=(...h)=>el("thead",{},el("tr",{},...h.map(x=>el("th",{textContent:x,className:/^(Can spend|You hold)$/.test(x)?"n":""}))));
 function draw(){
-  $("#chips").replaceChildren(...wallets.map(w=>el("div",{className:"chip"},el("span",{textContent:short(w)+(me&&same(w,me)?" (connected)":""),title:w}),el("button",{textContent:"✕",ariaLabel:"Remove "+w,disabled:working,onclick(){wallets=wallets.filter(x=>x!==w);save();for(const c of S.chains)delete res[rk(w,c.id)];picked.clear();draw()}}))));
-  const R=rows(),D=results(),fails=D.filter(d=>d.error),max={};let nop=0;
-  R.forEach(x=>{if(x.usd==null){if(x.live&&(x.kind==="token"||x.kind==="permit2"))nop++}else{const k=x.wallet+x.chain+x.token;max[k]=Math.max(max[k]||0,x.usd)}});
-  $("#s1").textContent=R.length;$("#s2").textContent=usd(Object.values(max).reduce((a,b)=>a+b,0));$("#s2t").textContent="Value at risk"+(nop?" ("+nop+" without a price)":"");
-  $("#s3").textContent=R.filter(bad).length;$("#s4").textContent=(D.length-fails.length)+" of "+wallets.length*S.chains.length;
-  $("#fail").hidden=!fails.length;if(fails.length)$("#fail span").textContent="Not checked: "+fails.map(d=>chain[d.chain_id].name+" for "+short(d.wallet)+" ("+d.error+")").join(", ");
-  const un=D.filter(d=>d.unknown),nt=[];
-  if(un.length)nt.push("Some approvals could not be confirmed: "+un.map(d=>d.unknown+" on "+chain[d.chain_id].name).join(", ")+".");
-  if(R.length&&D.some(d=>d.exploits_ok===false))nt.push("The exploit list did not load, so spenders were not checked against it.");
-  const old=D.filter(d=>!d.error&&d.stale);if(old.length)nt.push("Recent approvals may be missing, the history is not current: "+old.map(d=>chain[d.chain_id].name+(d.behind==null?" (age unknown)":" ("+Math.round(d.behind)+" hours old)")).filter((x,i,a)=>a.indexOf(x)===i).join(", ")+".");
+  const D=Object.values(res),fails=D.filter(d=>d.error),ok=D.filter(d=>!d.error),R=ok.flatMap(d=>d.rows);
+  const old=ok.filter(d=>d.stale),un=ok.filter(d=>d.unknown),hot=ok.filter(d=>d.rows.length||d.unknown).sort((a,b)=>worst(b)-worst(a));
+  const clean=ok.filter(d=>!d.stale&&!d.unknown&&!d.rows.length),dele=D.filter(d=>d.delegate&&d.delegate!=="unknown"),nod=ok.filter(d=>d.delegate==="unknown");
+  $("#scan").disabled=!!busy;$("#scan").textContent=busy?"Scanning… "+busy+" to go":"Scan";
+  $("#status").textContent=!wallet?"":busy?"Reading "+S.chains.length+" chains for "+short(wallet)+"…"
+    :R.length?many(R.length,"open approval")+" on "+many(hot.filter(d=>d.rows.length).length,"chain")+" for "+short(wallet)+"."
+    :clean.length===S.chains.length?"No open approvals for "+short(wallet)+" on any of the "+S.chains.length+" chains."
+    :"No open approvals found for "+short(wallet)+", but only "+clean.length+" of "+S.chains.length+" chains could be fully read.";
+  const by={};fails.forEach(d=>(by[d.error]??=[]).push(d));
+  $("#fail").hidden=!fails.length;
+  $("#fail span").textContent="Not checked: "+Object.entries(by).map(([e,L])=>(L.length===S.chains.length?"all chains":names(L))+" ("+e+")").join("; ")+".";
+  const nt=[];
+  if(old.length)nt.push("Recent approvals may be missing, the history is not current: "+old.map(d=>chain[d.chain_id].name+(d.behind==null?" (age unknown)":" ("+Math.round(d.behind)+" hours old)")).join(", ")+".");
+  if(R.length&&ok.some(d=>d.exploits_ok===false))nt.push("The exploit list did not load, so spenders were not checked against it.");
   if(R.some(x=>!x.looked_up))nt.push("Some spender names and risk flags did not load. Scan again to retry.");
+  if(nod.length)nt.push("Delegation could not be checked on: "+names(nod)+".");
   $("#note").hidden=!nt.length;$("#note span").textContent=nt.join(" ");
-  filters($("#fw"),"All wallets",wallets.map(w=>[w,short(w)]));filters($("#fc"),"All chains",S.chains.map(c=>[String(c.id),c.name]));
-  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
-  $("#heldl").hidden=tab!=="open";$("#sort").hidden=tab!=="open";$("#tools").hidden=tab==="delegate";
-  const T=$("#table");let body;
-  if(tab==="open"){
-    let L=shown(R);if($("#held").checked)L=L.filter(x=>x.live);const s=$("#sort").value;
-    L.sort((a,b)=>s==="new"?b.updated-a.updated:s==="old"?a.updated-b.updated:bad(b)-bad(a)||(b.usd??-1)-(a.usd??-1)||b.live-a.live||b.updated-a.updated);
-    const box=el("input",{type:"checkbox",ariaLabel:"Select all shown",checked:L.length>0&&L.every(x=>picked.has(x.id)),onchange(){L.forEach(x=>this.checked?picked.add(x.id):picked.delete(x.id));draw()}});
-    body=L.length&&el("table",{},head(box,"Token","Can spend","You hold","At risk","Spender","Last changed",""),el("tbody",{},...L.map(x=>el("tr",{className:x.live?"":"dust"},
-      el("td",{},el("input",{type:"checkbox",ariaLabel:"Select "+x.symbol,checked:picked.has(x.id),onchange(){this.checked?picked.add(x.id):picked.delete(x.id);draw()}})),
-      el("td",{},x.symbol,el("small",{},link(x.chain,x.token)," on "+chain[x.chain].name)),
-      el("td",{className:"n"},x.amount,x.note&&el("small",{textContent:x.note.length>40?x.note.slice(0,40)+"…":x.note})),el("td",{className:"n",textContent:x.balance}),
-      el("td",{className:"n",textContent:x.usd==null?"no price":usd(x.usd)}),
-      el("td",{},x.name||"Unknown contract",el("small",{},link(x.chain,x.spender)),x.exploit&&el("span",{className:"tag",textContent:"Exploited: "+x.exploit}),x.risks.length?el("span",{className:"tag",textContent:"Risk: "+x.risks.join(", ")}):null),
-      el("td",{},day(x.updated),el("small",{textContent:"Wallet "+short(x.wallet)})),
-      el("td",{},el("button",{className:"small",textContent:"Revoke",onclick(){ask([x])}}))))))}
-  else if(tab==="history"){
-    const L=shown(D.flatMap(d=>d.history.map(h=>({...h,wallet:d.wallet,chain:d.chain_id})))).sort((a,b)=>b.time-a.time),cut=L.slice(0,500);
-    body=L.length&&el("table",{},head("Date","Token","Action","Spender","Wallet",""),el("tbody",{},...cut.map(x=>el("tr",{},el("td",{textContent:day(x.time)}),el("td",{},x.symbol,el("small",{},link(x.chain,x.token)," on "+chain[x.chain].name)),
-      el("td",{},x.revoked?"Revoked":"Approved "+(x.amount.length>40?x.amount.slice(0,40)+"…":x.amount),x.permit2&&el("small",{textContent:"via Permit2"})),el("td",{},link(x.chain,x.spender)),el("td",{textContent:short(x.wallet)}),el("td",{},x.tx&&link(x.chain,x.tx,"View","tx"))))));
-    if(L.length>500)body=el("div",{},body,el("div",{className:"empty",textContent:"Showing the newest 500 of "+L.length+". Filter by chain or wallet to see older ones."}));
-    const more=D.filter(d=>d.cut);if(body&&more.length)body=el("div",{},body,el("div",{className:"empty",textContent:"Only the newest events were read for "+more.map(d=>chain[d.chain_id].name+" ("+short(d.wallet)+")").join(", ")+"."}))}
-  else{const L=D.filter(d=>d.delegate&&d.delegate!=="unknown"),u=D.filter(d=>d.delegate==="unknown");
-    body=L.length?el("table",{},head("Wallet","Chain","Delegated to",""),el("tbody",{},...L.map(d=>el("tr",{},el("td",{textContent:short(d.wallet)}),el("td",{textContent:chain[d.chain_id].name}),el("td",{},link(d.chain_id,d.delegate)),el("td",{},el("a",{href:"https://revoke.cash/address/"+d.wallet+"/delegations?chainId="+d.chain_id,target:"_blank",rel:"noopener noreferrer",textContent:"Open on Revoke.cash"}))))))
-      :el("div",{className:"empty",textContent:busy?"Reading chains…":"No delegations found."});
-    if(u.length)body=el("div",{},body,el("div",{className:"empty",textContent:"Could not check delegation for: "+u.map(d=>chain[d.chain_id].name+" ("+short(d.wallet)+")").join(", ")}))}
-  const none=!wallets.length?"Add a wallet to start.":busy?"Reading chains… "+busy+" to go":tab==="open"&&R.length||tab==="history"&&D.some(d=>d.history.length)?"Nothing matches these filters.":fails.length||un.length||D.some(d=>d.stale)?"Nothing found on the chains that could be read.":tab==="open"?"No open approvals.":"No approval history.";
-  T.replaceChildren(body||el("div",{className:"empty",textContent:none}));
-  const P=R.filter(x=>picked.has(x.id));$("#bar").hidden=!P.length;$("#bar span").textContent=P.length+" selected";$("#scan").textContent=busy?"Scanning… "+busy:"Scan again";$("#scan").disabled=!!busy||working}
-
-// ---- browser wallet
-addEventListener("eip6963:announceProvider",e=>{if(!found.some(f=>f.info.uuid===e.detail.info.uuid))found.push(e.detail);
-  const p=$("#pick");p.replaceChildren(...found.map((f,i)=>el("option",{value:i,textContent:f.info.name})));p.hidden=found.length<2||!!me});
-dispatchEvent(new Event("eip6963:requestProvider"));
-async function connect(){const p=found.length?found[+$("#pick").value||0].provider:window.ethereum;
-  if(!p){say("No browser wallet found","Open this page in the browser where your wallet extension is installed.");return false}
-  try{const a=await p.request({method:"eth_requestAccounts"});if(provider!==p&&p.on)p.on("accountsChanged",x=>{me=x[0]||"";$("#connect").textContent=me?short(me):"Connect wallet";draw()});
-    provider=p;me=a[0]||"";$("#connect").textContent=me?short(me):"Connect wallet";$("#pick").hidden=true;
-    if(me&&!wallets.some(w=>same(w,me)))say("Connected "+short(me),"This wallet is not in your list. Add it above to scan it.");
-    draw();return !!me}catch(e){say("Could not connect",why(e));return false}}
-const why=e=>{const c=e&&(e.data?.originalError?.code??e.code);return c===4001||c===5750?"You declined it in your wallet.":String(e&&(e.shortMessage||e.message)||e).slice(0,220)};
-
-// ---- building revoke transactions
-const pad=v=>BigInt(v).toString(16).padStart(64,"0");
-function build(x){
-  if(x.kind==="token")return{to:x.token,data:"0x095ea7b3"+pad(x.spender)+pad(0)};              // approve(spender, 0)
-  if(x.kind==="collection")return{to:x.token,data:"0xa22cb465"+pad(x.spender)+pad(0)};         // setApprovalForAll(spender, false)
-  if(x.kind==="nft")return{to:x.token,data:"0x095ea7b3"+pad(0)+pad(x.token_id)};                // approve(nobody, id)
-  if(x.kind==="permit2")return{to:x.contract,data:"0x87517c45"+pad(x.token)+pad(x.spender)+pad(0)+pad(0)}; // Permit2 approve(token, spender, 0, 0)
-  throw Error("Unknown approval type")}
-// A junk token can burn a lot of gas on purpose, so an unusually costly revoke is stopped.
-const gasCap=c=>c===5000?10000000000n:[324,2741,42161].includes(c)?10000000n:500000n;
-async function useChain(c){const id="0x"+c.toString(16),now=()=>provider.request({method:"eth_chainId"});
-  if(parseInt(await now(),16)===c)return;
-  try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:id}]})}
-  catch(e){if((e.data?.originalError?.code??e.code)!==4902)throw e;const k=chain[c];
-    await provider.request({method:"wallet_addEthereumChain",params:[{chainId:id,chainName:k.name,rpcUrls:k.rpc,nativeCurrency:{name:k.coin,symbol:k.coin,decimals:18},blockExplorerUrls:[k.explorer]}]})}
-  if(parseInt(await now(),16)!==c)throw Error("Your wallet is still on another chain")}
-const nap=ms=>new Promise(r=>setTimeout(r,ms));
-async function until(f){for(let i=0;i<100;i++){let v;try{v=await f()}catch{}if(v!==undefined&&v!==null)return v;await nap(i<10?1500:3000)}return null}
-
-// ---- confirm and run
-const dlg=$("#dlg");dlg.addEventListener("cancel",e=>{if(working)e.preventDefault()});
-function say(t,m){dlg.querySelector("h2").textContent=t;$("#msg").textContent=m;$("#list").replaceChildren();$("#acts").replaceChildren(el("button",{textContent:"Close",onclick(){dlg.close()}}));if(!dlg.open)dlg.showModal()}
-async function ask(list){if(working)return;if(!me&&!await connect())return;
-  const mine=list.filter(x=>same(x.wallet,me)),skip=list.length-mine.length;
-  if(!mine.length)return say("Switch wallet first","These approvals belong to "+[...new Set(list.map(x=>short(x.wallet)))].join(" and ")+". Your wallet is on "+short(me)+". Switch account there, then try again.");
-  mine.sort((a,b)=>a.chain-b.chain);
-  dlg.querySelector("h2").textContent="Revoke "+mine.length+(mine.length===1?" approval":" approvals");
-  $("#msg").textContent="Each one costs gas on its own chain. Check the details in your wallet before you sign."+(skip?" "+skip+" selected from another wallet will be left alone.":"");
-  const st=new Map;$("#list").replaceChildren(...mine.map(x=>{const e=el("em",{textContent:x.amount.length>24?x.amount.slice(0,24)+"…":x.amount});st.set(x,e);return el("li",{},el("span",{},x.symbol+" on "+chain[x.chain].name,el("small",{textContent:"From "+(x.name||"unknown contract")+" "+short(x.spender)})),e)}));
-  const chains=[...new Set(mine.map(x=>x.chain))],multi=chains.some(c=>mine.filter(x=>x.chain===c).length>1);
-  let caps={};if(multi)try{caps=await provider.request({method:"wallet_getCapabilities",params:[me]})||{}}catch{}
-  const canBatch=c=>["supported","ready"].includes(caps["0x"+c.toString(16)]?.atomic?.status),any=multi&&chains.some(canBatch);
-  if(any)$("#msg").append(el("p",{textContent:"Your wallet can bundle these into one signature per chain. It may ask to turn your account into a smart account first. Revoking one by one avoids that."}));
-  $("#acts").replaceChildren(el("button",{textContent:"Cancel",onclick(){dlg.close()}}),any?el("button",{textContent:"Bundle them",onclick(){work(mine,st,canBatch)}}):"",el("button",{className:"go",textContent:mine.length>1?"Revoke one by one":"Revoke",onclick(){work(mine,st,()=>false)}}));
-  if(!dlg.open)dlg.showModal()}
-async function work(list,st,canBatch){working=true;const owner=me,set=(x,t,c="")=>{const e=st.get(x);e.textContent=t;e.className=c};let stop=false;
-  const halt=el("button",{textContent:"Stop after this one",onclick(){stop=true;this.disabled=true}});$("#acts").replaceChildren(halt);
-  const touched=new Set;
-  for(const c of new Set(list.map(x=>x.chain))){let L=list.filter(x=>x.chain===c);
-    if(stop){L.forEach(x=>set(x,"Not sent"));continue}
-    try{L.forEach(x=>set(x,"Waiting"));await useChain(c)}catch(e){L.forEach(x=>set(x,why(e),"no"));continue}
-    const ready=[];for(const x of L)try{const g=BigInt(await provider.request({method:"eth_estimateGas",params:[{from:owner,...build(x)}]}));
-        if(g>gasCap(c))set(x,"Skipped: the token asks for unusually high gas","no");else ready.push(x)}
-      catch(e){set(x,"Skipped: this revoke would fail. "+why(e),"no")}
-    const groups=[];if(canBatch(c)&&ready.length>1)for(let i=0;i<ready.length;i+=10)groups.push(ready.slice(i,i+10));else ready.forEach(x=>groups.push([x]));
-    for(const g of groups){if(stop){g.forEach(x=>set(x,"Not sent"));continue}
-      try{const now=(await provider.request({method:"eth_accounts"}))[0]||"";if(!same(now,owner))throw Error("The wallet account changed");
-        if(parseInt(await provider.request({method:"eth_chainId"}),16)!==c)throw Error("The wallet changed chain");
-        g.forEach(x=>set(x,"Sign in your wallet"));let ok;
-        if(g.length>1){const r=await provider.request({method:"wallet_sendCalls",params:[{version:"2.0.0",from:owner,chainId:"0x"+c.toString(16),atomicRequired:true,calls:g.map(x=>({...build(x),value:"0x0"}))}]});
-          touched.add(c);g.forEach(x=>set(x,"Sent, confirming"));const id=typeof r==="string"?r:r.id;
-          const s=await until(async()=>{const v=await provider.request({method:"wallet_getCallsStatus",params:[id]});return v.status>=200?v.status:undefined});ok=s===null?null:s===200}
-        else{const h=await provider.request({method:"eth_sendTransaction",params:[{from:owner,...build(g[0]),value:"0x0"}]});
-          touched.add(c);set(g[0],"Sent, confirming");const r=await until(()=>provider.request({method:"eth_getTransactionReceipt",params:[h]}));ok=r===null?null:parseInt(r.status,16)===1}
-        g.forEach(x=>ok===null?set(x,"Sent, not confirmed yet"):ok?(set(x,"Revoked","ok"),picked.delete(x.id)):set(x,"Failed on chain","no"))}
-      catch(e){g.forEach(x=>set(x,why(e),"no"))}}}
-  working=false;const w=wallets.find(a=>same(a,owner));
-  $("#acts").replaceChildren(el("button",{className:"go",textContent:"Done",onclick(){dlg.close()}}));
-  if(touched.size&&w)scan([...touched].map(c=>[w,c]));else draw()}
+  const parts=hot.map(d=>{const c=d.chain_id,L=[...d.rows].sort((a,b)=>score(b)-score(a)||b.updated-a.updated);
+    return el("section",{},el("header",{},el("h2",{textContent:chain[c].name+": "+L.length+" open"}),revoke(c,"Revoke on Revoke.cash")),
+      L.length&&el("table",{},head("Token","Can spend","You hold","Spender","Last changed"),el("tbody",{},...L.map(x=>el("tr",{className:x.live?"":"dust"},
+        el("td",{},x.symbol,el("small",{},link(c,x.token))),
+        el("td",{className:"n"},x.amount,x.note&&el("small",{textContent:x.note})),el("td",{className:"n",textContent:x.balance}),
+        el("td",{},x.name||"Unknown contract",el("small",{},link(c,x.spender)),x.exploit&&el("span",{className:"tag",textContent:"Exploited: "+x.exploit}),x.risks.length?el("span",{className:"tag",textContent:"Risk: "+x.risks.join(", ")}):null),
+        el("td",{textContent:day(x.updated)}))))),
+      d.unknown&&el("p",{className:"q",textContent:many(d.unknown,"approval")+" could not be confirmed. Check this chain on Revoke.cash."}))});
+  if(dele.length)parts.push(el("section",{},el("header",{},el("h2",{textContent:"Delegations (EIP-7702)"})),
+    ...dele.map(d=>el("p",{},chain[d.chain_id].name+": this wallet is delegated to ",link(d.chain_id,d.delegate)," ",revoke(d.chain_id,"Open on Revoke.cash","/delegations")))));
+  $("#out").replaceChildren(...parts);
+  $("#clean").textContent=clean.length&&clean.length<S.chains.length||clean.length&&busy?"Nothing open: "+names(clean)+".":""}
 
 // ---- controls
-const form=el("form",{id:"add",onsubmit(e){e.preventDefault();const i=form.elements[0],v=i.value.trim();
-  if(!/^0x[0-9a-fA-F]{40}$/.test(v))return say("That is not a wallet address","It should start with 0x and have 40 characters after it.");
-  if(!working&&!wallets.some(w=>same(w,v))){wallets=[...wallets,v];save();scan(all([v]))}i.value=""}},el("input",{placeholder:"Add wallet, 0x…",ariaLabel:"Add wallet"}),el("button",{textContent:"Add"}));
-$("#connect").onclick=connect;$("#scan").onclick=()=>{restart()};
-$("#fail button").onclick=()=>{const j=results().filter(d=>d.error).map(d=>[d.wallet,d.chain_id]);j.forEach(([w,c])=>delete res[rk(w,c)]);scan(j)};
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;draw()});
-for(const q of["#find","#fw","#fc","#sort","#held"])$(q).oninput=draw;
-$("#clear").onclick=()=>{picked.clear();draw()};$("#go").onclick=()=>ask(rows().filter(x=>picked.has(x.id)));
-$("#wallets").append(form);save();scan(all(wallets));
+$("#form").onsubmit=e=>{e.preventDefault();const v=$("#addr").value.trim();
+  if(!/^0x[0-9a-fA-F]{40}$/.test(v)){$("#status").textContent="That is not a wallet address. It starts with 0x and has 40 characters after it.";return}
+  wallet=v;run++;busy=0;res={};scan(S.chains.map(c=>c.id))};
+$("#fail button").onclick=()=>{const ids=Object.values(res).filter(d=>d.error).map(d=>d.chain_id);ids.forEach(c=>delete res[c]);scan(ids)};
+if(S.wallet){$("#addr").value=S.wallet;$("#form").requestSubmit()}else $("#addr").focus();
 </script></body></html>

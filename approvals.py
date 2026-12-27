@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Your own token approval dashboard. All chains and wallets on one page.
+"""Find the open token approvals of a wallet, on all chains, on one local page.
 
-  python3 approvals.py            open the dashboard in your browser
-  python3 approvals.py --text     print the list in the terminal instead
-  python3 approvals.py 0xabc...   add wallets, the page remembers them
+  python3 approvals.py            open the page, type an address, press Scan
+  python3 approvals.py 0xabc...   open the page and scan that address
+  python3 approvals.py --text 0xabc... 0xdef...   print the list in the terminal
 
 Needs Python 3.8+, nothing to install, and a free HyperSync token from
 https://envio.dev/app/api-tokens (set ENVIO_API_TOKEN, or paste it when asked).
@@ -12,18 +12,16 @@ How it works
   1. HyperSync returns every approval event a wallet ever had on a chain.
   2. A public RPC says what each approval is worth right now, so anything
      already revoked or used up is dropped.
-  3. To revoke, the page hands your own browser wallet a transaction to sign.
-     This script never sees a private key or seed phrase and never asks for one.
+  3. Each chain with something open gets a link to Revoke.cash, where you revoke.
 
-The page is served to this computer only. A chain that could not be read is
-shown as not checked, never as clean.
+This only reads. It has no wallet code and never asks for a private key or
+seed phrase. The page is served to this computer only. A chain that could not
+be read is shown as not checked, never as clean.
 
 Spender names: github.com/RevokeCash/whois (MIT)
 Exploit list:  github.com/RevokeCash/approval-exploit-list (MIT)
-Prices:        DefiLlama
 """
 import argparse
-import csv
 import getpass
 import http.client
 import http.server
@@ -51,49 +49,43 @@ CHAINS = {
     8453: ("Base", ["https://base-rpc.publicnode.com", "https://mainnet.base.org"]),
     42161: ("Arbitrum", ["https://arbitrum-one-rpc.publicnode.com", "https://arb1.arbitrum.io/rpc"]),
     137: ("Polygon", ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"]),
-    10: ("Optimism", ["https://optimism-rpc.publicnode.com", "https://mainnet.optimism.io"]),
+    10: ("Optimism", ["https://optimism-rpc.publicnode.com", "https://optimism.drpc.org"]),
     43114: ("Avalanche", ["https://avalanche-c-chain-rpc.publicnode.com", "https://api.avax.network/ext/bc/C/rpc"]),
     59144: ("Linea", ["https://linea-rpc.publicnode.com", "https://rpc.linea.build"]),
     324: ("zkSync Era", ["https://mainnet.era.zksync.io", "https://zksync.drpc.org"]),
     534352: ("Scroll", ["https://scroll-rpc.publicnode.com", "https://rpc.scroll.io"]),
-    81457: ("Blast", ["https://blast-rpc.publicnode.com", "https://rpc.blast.io"]),
+    81457: ("Blast", ["https://blast.api.pocket.network", "https://81457.rpc.thirdweb.com"]),
     5000: ("Mantle", ["https://mantle-rpc.publicnode.com", "https://rpc.mantle.xyz"]),
     100: ("Gnosis", ["https://gnosis-rpc.publicnode.com", "https://rpc.gnosischain.com"]),
     42220: ("Celo", ["https://celo-rpc.publicnode.com", "https://forno.celo.org"]),
     146: ("Sonic", ["https://sonic-rpc.publicnode.com", "https://rpc.soniclabs.com"]),
     80094: ("Berachain", ["https://berachain-rpc.publicnode.com", "https://rpc.berachain.com"]),
-    130: ("Unichain", ["https://unichain-rpc.publicnode.com", "https://mainnet.unichain.org"]),
+    130: ("Unichain", ["https://unichain-rpc.publicnode.com", "https://unichain.drpc.org"]),
     999: ("HyperEVM", ["https://rpc.hyperliquid.xyz/evm", "https://hyperliquid.drpc.org"]),
     143: ("Monad", ["https://rpc.monad.xyz", "https://monad-mainnet.drpc.org"]),
     480: ("World Chain", ["https://worldchain-mainnet.g.alchemy.com/public", "https://worldchain.drpc.org"]),
     57073: ("Ink", ["https://rpc-gel.inkonchain.com", "https://ink.drpc.org"]),
     1868: ("Soneium", ["https://soneium-rpc.publicnode.com", "https://rpc.soneium.org"]),
-    9745: ("Plasma", ["https://rpc.plasma.to", "https://plasma.drpc.org"]),
+    9745: ("Plasma", ["https://rpc.plasma.to", "https://9745.rpc.thirdweb.com"]),
     2741: ("Abstract", ["https://api.mainnet.abs.xyz", "https://abstract.drpc.org"]),
     204: ("opBNB", ["https://opbnb-mainnet-rpc.bnbchain.org", "https://opbnb-rpc.publicnode.com"]),
-    250: ("Fantom", ["https://fantom-rpc.publicnode.com", "https://rpcapi.fantom.network"]),
+    250: ("Fantom", ["https://rpcapi.fantom.network", "https://fantom.drpc.org"]),
 }
 
-# chain id: (native coin, DefiLlama name, block explorer)
-META = {
-    1: ("ETH", "ethereum", "https://etherscan.io"), 56: ("BNB", "bsc", "https://bscscan.com"),
-    8453: ("ETH", "base", "https://basescan.org"), 42161: ("ETH", "arbitrum", "https://arbiscan.io"),
-    137: ("POL", "polygon", "https://polygonscan.com"), 10: ("ETH", "optimism", "https://optimistic.etherscan.io"),
-    43114: ("AVAX", "avax", "https://snowscan.xyz"), 59144: ("ETH", "linea", "https://lineascan.build"),
-    324: ("ETH", "era", "https://explorer.zksync.io"), 534352: ("ETH", "scroll", "https://scrollscan.com"),
-    81457: ("ETH", "blast", "https://blastscan.io"), 5000: ("MNT", "mantle", "https://mantlescan.xyz"),
-    100: ("XDAI", "xdai", "https://gnosisscan.io"), 42220: ("CELO", "celo", "https://celoscan.io"),
-    146: ("S", "sonic", "https://sonicscan.org"), 80094: ("BERA", "berachain", "https://berascan.com"),
-    130: ("ETH", "unichain", "https://uniscan.xyz"), 999: ("HYPE", "hyperliquid", "https://hyperevmscan.io"),
-    143: ("MON", "monad", "https://monadscan.com"), 480: ("ETH", "wc", "https://worldscan.org"),
-    57073: ("ETH", "ink", "https://explorer.inkonchain.com"), 1868: ("ETH", "soneium", "https://soneium.blockscout.com"),
-    9745: ("XPL", "plasma", "https://plasmascan.to"), 2741: ("ETH", "abstract", "https://abscan.org"),
-    204: ("BNB", "op_bnb", "https://opbnbscan.com"), 250: ("FTM", "fantom", "https://ftmscan.com"),
+EXPLORERS = {
+    1: "https://etherscan.io", 56: "https://bscscan.com", 8453: "https://basescan.org",
+    42161: "https://arbiscan.io", 137: "https://polygonscan.com", 10: "https://optimistic.etherscan.io",
+    43114: "https://snowscan.xyz", 59144: "https://lineascan.build", 324: "https://explorer.zksync.io",
+    534352: "https://scrollscan.com", 81457: "https://blastscan.io", 5000: "https://mantlescan.xyz",
+    100: "https://gnosisscan.io", 42220: "https://celoscan.io", 146: "https://sonicscan.org",
+    80094: "https://berascan.com", 130: "https://uniscan.xyz", 999: "https://hyperevmscan.io",
+    143: "https://monadscan.com", 480: "https://worldscan.org", 57073: "https://explorer.inkonchain.com",
+    1868: "https://soneium.blockscout.com", 9745: "https://plasmascan.to", 2741: "https://abscan.org",
+    204: "https://opbnbscan.com", 250: "https://ftmscan.com",
 }
 
 WHOIS = "https://raw.githubusercontent.com/RevokeCash/whois/main/data/manual/spenders/{}/{}.json"
 EXPLOITS = "https://codeload.github.com/RevokeCash/approval-exploit-list/tar.gz/refs/heads/main"
-PRICES = "https://coins.llama.fi/prices/current/"
 
 # Event signatures
 T_APPROVAL = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925"
@@ -374,7 +366,8 @@ def hours_behind(rpc, height):
     """How old the approval history is, in hours. None when that is not known."""
     try:
         ends = rpc.many([("eth_getBlockByNumber", [tag, False]) for tag in ("latest", hex(height))])
-        return max(0, number(ends[0]["timestamp"]) - number(ends[1]["timestamp"])) / 3600
+        newest = max(number(ends[0]["timestamp"]), time.time())  # the RPC itself can be behind
+        return max(0, newest - number(ends[1]["timestamp"])) / 3600
     except (KeyError, TypeError, ValueError):
         return None
 
@@ -409,13 +402,12 @@ def open_approvals(rpc, wallet, found):
         if not value:
             continue  # revoked, used up, or the contract is gone
         row = {"kind": kind, "token": token, "spender": last, "value": value, "note": "",
-               "contract": contract, "token_id": "", "updated": found[items[i]]}
+               "updated": found[items[i]]}
         if kind == "nft":
             if word(owners[i]) != int(wallet, 16):
                 continue
             row["spender"] = "0x%040x" % value
-            row["token_id"] = str(int(last, 16))
-            row["note"] = "NFT #" + row["token_id"]
+            row["note"] = "NFT #%d" % int(last, 16)
         elif kind == "permit2":
             expires = word(results[i], 1) or 0
             if expires <= now:
@@ -427,18 +419,12 @@ def open_approvals(rpc, wallet, found):
         rows.append(row)
 
     info = token_info(rpc, wallet, [r["token"] for r in rows])
-    prices = get_prices(rpc.chain_id, [r["token"] for r in rows if r["kind"] in ("token", "permit2")])
     for row in rows:
         symbol, decimals, balance = info[row["token"]]
-        row["symbol"], row["usd"] = symbol or "?", None
+        row["symbol"], value = symbol or "?", row.pop("value")  # too big for JavaScript
         if row["kind"] in ("token", "permit2"):
-            row["amount"] = ("Unlimited" if is_unlimited(row["kind"], row["value"])
-                             else amount_text(row["value"], decimals))
+            row["amount"] = "Unlimited" if is_unlimited(row["kind"], value) else amount_text(value, decimals)
             row["balance"] = "unknown" if balance is None else amount_text(balance, decimals)
-            if balance == 0:
-                row["usd"] = 0
-            elif balance and decimals is not None and decimals <= 77 and row["token"] in prices:
-                row["usd"] = min(balance, row["value"]) / 10 ** decimals * prices[row["token"]]
         else:
             row["amount"] = "Whole collection" if row["kind"] == "collection" else "One NFT"
             row["balance"] = "unknown" if balance is None else "%d held" % balance
@@ -448,32 +434,7 @@ def open_approvals(rpc, wallet, found):
     return rows, unknown
 
 
-HISTORY_LIMIT = 300
-
-
-def history(rpc, wallet, logs, limit=HISTORY_LIMIT):
-    """Newest approval events first, in words."""
-    recent = [(log, describe(log)) for log in reversed(logs)]
-    recent = [x for x in recent if x[1]][:limit]
-    info = token_info(rpc, wallet, [item[2] for _, item in recent])
-    out = []
-    for log, (kind, contract, token, last) in recent:
-        value, spender = word(log.get("data")) or 0, last
-        symbol, decimals, _ = info[token]
-        if kind == "nft":
-            spender, what = topic_address(log["topic2"]), "NFT #%d" % int(last, 16)
-            value = int(spender, 16)
-        elif kind == "collection":
-            what = "Whole collection"
-        else:
-            what = "Unlimited" if is_unlimited(kind, value) else amount_text(value, decimals)
-        out.append({"time": log["time"], "tx": log.get("transaction_hash") or "", "symbol": symbol or "?",
-                    "token": token, "spender": spender, "revoked": not value, "amount": what,
-                    "permit2": kind == "permit2"})
-    return out
-
-
-# ---------- names, exploits, prices ----------
+# ---------- names and exploits ----------
 
 def keccak(data):
     """Keccak 256, which Python does not ship. Used for checksum addresses."""
@@ -570,32 +531,17 @@ def exploit_for(chain_id, spender):
     return (load_exploits() or {}).get((chain_id, spender), "")
 
 
-def get_prices(chain_id, tokens):
-    slug, out, tokens = META[chain_id][1], {}, sorted(set(tokens))
-    for start in range(0, len(tokens), 50):
-        coins = ",".join("%s:%s" % (slug, t) for t in tokens[start:start + 50])
-        try:
-            data = json.loads(fetch(PRICES + coins, tries=2, timeout=20))
-            for key, item in (data.get("coins") or {}).items():
-                out[key.split(":", 1)[1].lower()] = float(item["price"])
-        except (Failed, ValueError, KeyError, TypeError, AttributeError):
-            pass  # shown as "no price", never as zero
-    return out
-
-
 def check(chain_id, wallet, token):
     name, urls = CHAINS[chain_id]
     out = {"wallet": wallet, "chain_id": chain_id, "chain": name, "rows": [], "unknown": 0,
-           "history": [], "events": 0, "behind": 0, "error": "", "delegate": ""}
+           "behind": 0, "error": "", "delegate": ""}
     rpc = Rpc(chain_id, urls)
     try:
         logs, height = fetch_logs(chain_id, wallet, token)
         out["behind"] = hours_behind(rpc, height)
         found = candidates(logs)
-        out["events"] = len(logs)
         if found:
             out["rows"], out["unknown"] = open_approvals(rpc, wallet, found)
-            out["history"] = history(rpc, wallet, logs)
     except Failed as e:
         out["error"] = str(e)
     except Exception as e:  # a surprise must never look like a clean chain
@@ -629,7 +575,7 @@ def report(wallet, results):
         if r["rows"] or r["unknown"]:
             print("\n%s: %d open    https://revoke.cash/address/%s?chainId=%d"
                   % (r["chain"], len(r["rows"]), wallet, r["chain_id"]))
-        for row in sorted(r["rows"], key=lambda x: not x["live"]):
+        for row in sorted(r["rows"], key=lambda x: (not (x["exploit"] or x["risks"]), not x["live"])):
             name = row["name"] or "unknown contract"
             print("  %s %s  %s" % ("!" if row["live"] else " ", row["symbol"], row["token"]))
             print("      can spend: %s    you hold: %s    %s" % (row["amount"], row["balance"], row["note"]))
@@ -656,15 +602,15 @@ def report(wallet, results):
     print("\n! = you still hold this token, so look at these first")
 
 
-# ---------- dashboard ----------
+# ---------- page ----------
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
 
 
-def serve(wallets, ids, token, port):
+def serve(ids, token, port, wallet=""):
     key = secrets.token_urlsafe(24)  # only the page we serve knows this
-    setup = {"key": key, "wallets": [checksum(w) for w in wallets], "chains": [
-        {"id": i, "name": CHAINS[i][0], "rpc": CHAINS[i][1], "coin": META[i][0], "explorer": META[i][2]} for i in ids]}
+    setup = {"key": key, "wallet": wallet, "chains": [
+        {"id": i, "name": CHAINS[i][0], "explorer": EXPLORERS[i]} for i in ids]}
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -706,11 +652,8 @@ def serve(wallets, ids, token, port):
             except (ValueError, KeyError, TypeError):
                 return self.reply(400, b"{}", "application/json")
             result = check(chain_id, wallet, token)
-            result["cut"] = result["events"] > HISTORY_LIMIT
             result["stale"] = result["behind"] is None or result["behind"] > STALE_HOURS
             result["exploits_ok"] = Exploits.table is not None
-            for row in result["rows"]:
-                row.pop("value")  # too big for JavaScript, the page uses "amount"
             self.reply(200, json.dumps(result).encode(), "application/json")
 
     class Server(http.server.ThreadingHTTPServer):
@@ -722,7 +665,7 @@ def serve(wallets, ids, token, port):
     except OSError:
         sys.exit("Port %d is in use. Try: python3 approvals.py --port %d" % (port, port + 1))
     url = "http://localhost:%d" % port
-    print("Dashboard: %s\nKeep this window open while you use it. Press Ctrl+C to stop." % url)
+    print("Page: %s\nKeep this window open while you use it. Press Ctrl+C to stop." % url)
     threading.Thread(target=load_exploits, daemon=True).start()
     webbrowser.open(url)
     try:
@@ -732,12 +675,11 @@ def serve(wallets, ids, token, port):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Your own token approval dashboard.")
-    parser.add_argument("wallets", nargs="*", help="wallet addresses, the page remembers them")
+    parser = argparse.ArgumentParser(description="Find the open token approvals of a wallet.")
+    parser.add_argument("wallets", nargs="*", help="wallet address to scan")
     parser.add_argument("--chains", help="chain ids, comma separated (default: all)")
-    parser.add_argument("--text", action="store_true", help="print in the terminal, no dashboard")
+    parser.add_argument("--text", action="store_true", help="print in the terminal, no page")
     parser.add_argument("--port", type=int, default=8787)
-    parser.add_argument("--csv", default="approvals.csv", help="where --text saves the list")
     options = parser.parse_args()
 
     for wallet in options.wallets:
@@ -745,6 +687,8 @@ def main():
             parser.error("not a wallet address: " + wallet)
     if options.text and not options.wallets:
         parser.error("--text needs at least one wallet address")
+    if not options.text and len(options.wallets) > 1:
+        parser.error("the page scans one address at a time, use --text for several")
     try:
         ids = [int(x) for x in options.chains.split(",")] if options.chains else list(CHAINS)
     except ValueError:
@@ -759,9 +703,16 @@ def main():
         token = getpass.getpass("HyperSync token (hidden while you paste): ").strip()
     if not token:
         sys.exit("No token, so nothing was checked.")
+    try:  # one tiny question first, so a wrong token is caught before any wallet is sent
+        post(HYPERSYNC.format(chain_id=ids[0]), {"from_block": 0, "to_block": 1, "logs": [{}],
+                                                 "field_selection": {"log": ["address"]}},
+             {"Authorization": "Bearer " + token}, tries=1, timeout=20)
+    except Failed as e:
+        if "rejected the token" in str(e):
+            sys.exit("%s. Check it at https://envio.dev/app/api-tokens" % e)
 
     if not options.text:
-        serve(options.wallets, ids, token, options.port)
+        serve(ids, token, options.port, checksum(options.wallets[0]) if options.wallets else "")
         return
 
     jobs = [(chain_id, wallet) for wallet in options.wallets for chain_id in ids]
@@ -774,25 +725,6 @@ def main():
 
     for wallet in options.wallets:
         report(wallet, [r for r in results if r["wallet"] == wallet])
-
-    with open(options.csv, "w", newline="", encoding="utf-8") as f:
-        out = csv.writer(f)
-        out.writerow(["wallet", "chain", "status", "kind", "symbol", "token", "spender",
-                      "spender_name", "can_spend", "you_hold", "note"])
-        for r in results:
-            start = [r["wallet"], r["chain"]]
-            if r["error"]:
-                out.writerow(start + ["NOT CHECKED", "", "", "", "", "", "", "", r["error"]])
-            elif r["unknown"]:
-                out.writerow(start + ["UNCONFIRMED", "", "", "", "", "", "", "",
-                                      "%d approvals could not be confirmed" % r["unknown"]])
-            elif r["behind"] is None or r["behind"] > STALE_HOURS:
-                out.writerow(start + ["HISTORY NOT CURRENT"] + [""] * 8)
-            for x in r["rows"]:
-                symbol = "'" + x["symbol"] if x["symbol"][:1] in "=+-@" else x["symbol"]
-                out.writerow(start + ["OPEN", x["kind"], symbol, x["token"], x["spender"],
-                                      x["name"], x["amount"], x["balance"], x["note"]])
-    print("Saved to " + os.path.abspath(options.csv))
 
 
 if __name__ == "__main__":

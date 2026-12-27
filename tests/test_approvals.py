@@ -34,11 +34,11 @@ class Constants(unittest.TestCase):
         }.items():
             self.assertEqual(value, selector(text)[:len(value)], text)
 
-    def test_page_uses_the_right_revoke_calls(self):
+    def test_page_only_reads(self):
         with open(app.PAGE, encoding="utf-8") as f:
             page = f.read()
-        for text in ("approve(address,uint256)", "setApprovalForAll(address,bool)", "approve(address,address,uint160,uint48)"):
-            self.assertIn(selector(text)[:10], page)
+        for text in ("ethereum", "eth_", "wallet_", "localStorage", "0x095ea7b3", "0xa22cb465", "0x87517c45"):
+            self.assertNotIn(text, page.replace("Ethereum", ""))
 
 
 class Scan(unittest.TestCase):
@@ -60,14 +60,14 @@ class Scan(unittest.TestCase):
             self.assertLess(r["behind"], app.STALE_HOURS)
             self.assertTrue(all(x["looked_up"] for x in r["rows"]))
             first = rows[("token", addr(1), addr(0x99))]
-            self.assertEqual((first["amount"], first["exploit"], first["usd"], first["live"]),
-                             ("Unlimited", "Test Hack, 2024-01-01", 0, False))
+            self.assertEqual((first["amount"], first["exploit"], first["balance"], first["live"]),
+                             ("Unlimited", "Test Hack, 2024-01-01", "0", False))
             self.assertEqual(first["updated"], 1700000000 + 3 * 86400)
-            self.assertEqual(rows[("token", addr(2), fake.P2)]["usd"], 3.0)
+            second = rows[("token", addr(2), fake.P2)]
+            self.assertEqual((second["amount"], second["balance"], second["live"]), ("2.5", "1.5", True))
             self.assertEqual(rows[("collection", addr(3), addr(0x97))]["risks"], ["exploit"])
-            self.assertEqual(rows[("nft", addr(3), addr(0x96))]["token_id"], "7")
-            self.assertEqual(len(r["history"]), 12)
-            self.assertEqual([h["revoked"] for h in r["history"] if h["spender"] == addr(0x98)], [True, False])
+            self.assertEqual(rows[("nft", addr(3), addr(0x96))]["note"], "NFT #7")
+            json.dumps(r)  # everything the page gets must fit in JSON
 
     def test_failed_chain_is_not_clean(self):
         self.scan("rpc")
@@ -101,7 +101,7 @@ class Server(unittest.TestCase):
         chain = fake.install()
         app.webbrowser.open = lambda url: None
         port = 18787
-        threading.Thread(target=app.serve, args=([fake.WALLET], [1], "SECRETTOKEN", port), daemon=True).start()
+        threading.Thread(target=app.serve, args=([1], "SECRETTOKEN", port, fake.WALLET), daemon=True).start()
         time.sleep(0.5)
 
         def ask(method, path, host="localhost:%d" % port, key="", body=None):
@@ -113,6 +113,7 @@ class Server(unittest.TestCase):
         status, page = ask("GET", "/")
         self.assertEqual(status, 200)
         self.assertNotIn("SECRETTOKEN", page)
+        self.assertIn(fake.WALLET, page)
         key = re.search(r'"key": "([^"]+)"', page).group(1)
         good = json.dumps({"wallet": fake.WALLET, "chain": 1})
         self.assertEqual(ask("GET", "/", host="evil.example")[0], 404)

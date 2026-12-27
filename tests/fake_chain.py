@@ -1,4 +1,4 @@
-"""A tiny fake of HyperSync, public RPCs, prices and the name list, for tests."""
+"""A tiny fake of HyperSync, public RPCs and the name list, for tests."""
 import http.server
 import json
 import threading
@@ -10,6 +10,7 @@ WALLET = "0x1111111111111111111111111111111111111111"
 OTHER = "0x2222222222222222222222222222222222222222"
 P2 = "0x000000000022d473030f116ddee9f6b43ac78ba3"
 STATE = {"revoked": set(), "lag": 60, "names": 404}
+NOW = int(time.time()) + 3600  # the fake chain's newest block, kept ahead of the real clock
 
 
 def addr(n):
@@ -76,8 +77,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path.startswith("/prices/"):
-            return self.send(200, {"coins": {"ethereum:" + addr(2): {"price": 2.0}}})
         if self.path.lower().endswith(addr(0x97)[2:] + ".json"):
             return self.send(200, {"name": "Bad", "label": "Bad Market", "riskFactors": [{"type": "exploit"}]})
         self.send(STATE["names"], {})
@@ -105,7 +104,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if x["method"] == "eth_chainId":
             out["result"] = hex(chain_id)
         elif x["method"] == "eth_getBlockByNumber":
-            out["result"] = {"timestamp": hex(1800000000 - (0 if x["params"][0] == "latest" else STATE["lag"]))}
+            out["result"] = {"timestamp": hex(NOW - (0 if x["params"][0] == "latest" else STATE["lag"]))}
         elif x["method"] == "eth_getCode":
             out["result"] = "0xef0100" + "ab" * 20 if chain_id == 56 else "0x"
         else:
@@ -127,7 +126,7 @@ def install(kind="rpc"):
     STATE.update(revoked=set(), lag=60, names=404)
     app.NAMES.clear()
     app.HYPERSYNC = base + "/sync/{chain_id}"
-    app.WHOIS, app.PRICES = base + "/names/{}/{}.json", base + "/prices/"
+    app.WHOIS = base + "/names/{}/{}.json"
     app.CHAINS = {i: (n, [base + "/rpc/999", base + "/%s/%d" % (kind, i)])
                   for i, n in ((1, "Ethereum"), (56, "BNB Chain"), (10, "Optimism"))}
     app.Exploits.table = {(1, addr(0x99)): "Test Hack, 2024-01-01"}
